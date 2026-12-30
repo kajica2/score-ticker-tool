@@ -1,0 +1,374 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerPath(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwnerPath(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Validation Blueprint: Score (matches firebase-blueprint.json)
+    function isValidScore(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'fileName',
+          'pageCount',
+          'defaultBpm',
+          'timeSignatureNumerator',
+          'timeSignatureDenominator',
+          'countInBars',
+          'metronomeEnabled',
+          'metronomeVolume',
+          'trimContinuationMargin',
+          'scrollMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'composer',
+          'fileName',
+          'pdfFingerprint',
+          'pageCount',
+          'defaultBpm',
+          'timeSignatureNumerator',
+          'timeSignatureDenominator',
+          'countInBars',
+          'metronomeEnabled',
+          'metronomeVolume',
+          'trimContinuationMargin',
+          'scrollMode',
+          'lastInstrumentId',
+          'totalStavesDetected',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && isOptionalString(data, 'composer', 100)
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 200
+        && (!('pdfFingerprint' in data) || (data.pdfFingerprint is string && data.pdfFingerprint.size() <= 128 && data.pdfFingerprint.matches('^[a-zA-Z0-9_\\-]+$')))
+        && data.pageCount is number
+        && data.pageCount >= 1
+        && data.pageCount <= 500
+        && data.defaultBpm is number
+        && data.defaultBpm >= 20
+        && data.defaultBpm <= 300
+        && data.timeSignatureNumerator is number
+        && data.timeSignatureNumerator >= 1
+        && data.timeSignatureNumerator <= 32
+        && data.timeSignatureDenominator is number
+        && data.timeSignatureDenominator in [1, 2, 4, 8, 16]
+        && data.countInBars is number
+        && data.countInBars >= 0
+        && data.countInBars <= 4
+        && data.metronomeEnabled is bool
+        && data.metronomeVolume is number
+        && data.metronomeVolume >= 0
+        && data.metronomeVolume <= 1
+        && data.trimContinuationMargin is bool
+        && data.scrollMode is string
+        && data.scrollMode in ['measure', 'constant']
+        && isOptionalString(data, 'lastInstrumentId', 128)
+        && (!('totalStavesDetected' in data) || (data.totalStavesDetected is number && data.totalStavesDetected >= 0 && data.totalStavesDetected <= 10000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Instrument
+    function isValidInstrument(data, userId, scoreId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'scoreId',
+          'name',
+          'color',
+          'order',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'scoreId',
+          'name',
+          'color',
+          'clef',
+          'order',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.scoreId is string
+        && isValidId(data.scoreId)
+        && data.scoreId == scoreId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 64
+        && isHexColor(data.color)
+        && isOptionalString(data, 'clef', 24)
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PageAnnotation staff item check (first item guard)
+    function isValidStaffItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'x', 'y', 'width', 'height', 'order', 'barlines'])
+        && item.keys().hasOnly([
+          'id',
+          'instrumentId',
+          'x',
+          'y',
+          'width',
+          'height',
+          'order',
+          'trimLeftRatio',
+          'barlines',
+          'detectedLabel'
+        ])
+        && item.id is string
+        && isValidId(item.id)
+        && isOptionalString(item, 'instrumentId', 128)
+        && isOptionalString(item, 'detectedLabel', 64)
+        && item.x is number && item.x >= 0 && item.x <= 1
+        && item.y is number && item.y >= 0 && item.y <= 1
+        && item.width is number && item.width > 0 && item.width <= 1
+        && item.height is number && item.height > 0 && item.height <= 1
+        && item.order is number && item.order >= 0 && item.order <= 200
+        && (!('trimLeftRatio' in item) || (item.trimLeftRatio is number && item.trimLeftRatio >= 0 && item.trimLeftRatio <= 0.45))
+        && item.barlines is list
+        && item.barlines.size() <= 128
+        && (item.barlines.size() == 0 || (item.barlines[0] is number && item.barlines[0] >= 0 && item.barlines[0] <= 1));
+    }
+
+    function isValidPageAnnotation(data, userId, scoreId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'scoreId',
+          'pageIndex',
+          'aspectRatio',
+          'staves',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'scoreId',
+          'pageIndex',
+          'aspectRatio',
+          'staves',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.scoreId is string
+        && isValidId(data.scoreId)
+        && data.scoreId == scoreId
+        && data.pageIndex is number
+        && data.pageIndex >= 0
+        && data.pageIndex <= 500
+        && data.aspectRatio is number
+        && data.aspectRatio > 0.2
+        && data.aspectRatio < 5
+        && data.staves is list
+        && data.staves.size() <= 40
+        && (data.staves.size() == 0 || isValidStaffItem(data.staves[0]))
+        && data.updatedAt is timestamp;
+    }
+
+    function scoreBelongsToUser(userId, scoreId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/scores/$(scoreId))
+        && get(/databases/$(database)/documents/users/$(userId)/scores/$(scoreId)).data.ownerId == request.auth.uid;
+    }
+
+    // /users/{userId}/scores/{scoreId}
+    match /users/{userId}/scores/{scoreId} {
+      allow get: if isValidId(userId) && isValidId(scoreId)
+        && isOwnerPath(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isValidId(userId)
+        && isOwnerPath(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwnerPath(userId)
+        && isValidId(userId)
+        && isValidId(scoreId)
+        && isValidScore(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwnerPath(userId)
+        && isValidId(userId)
+        && isValidId(scoreId)
+        && isValidScore(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'composer', 'totalStavesDetected', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'defaultBpm',
+            'timeSignatureNumerator',
+            'timeSignatureDenominator',
+            'countInBars',
+            'metronomeEnabled',
+            'metronomeVolume',
+            'trimContinuationMargin',
+            'scrollMode',
+            'lastInstrumentId',
+            'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'pdfFingerprint', 'fileName', 'pageCount', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwnerPath(userId)
+        && isValidId(userId)
+        && isValidId(scoreId)
+        && existing().ownerId == request.auth.uid;
+
+      // /users/{userId}/scores/{scoreId}/instruments/{instrumentId}
+      match /instruments/{instrumentId} {
+        allow get: if isValidId(userId) && isValidId(scoreId) && isValidId(instrumentId)
+          && isOwnerPath(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isValidId(userId) && isValidId(scoreId)
+          && isOwnerPath(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwnerPath(userId)
+          && isValidId(userId)
+          && isValidId(scoreId)
+          && isValidId(instrumentId)
+          && isValidInstrument(incoming(), userId, scoreId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && scoreBelongsToUser(userId, scoreId);
+
+        allow update: if isVerifiedOwnerPath(userId)
+          && isValidId(userId)
+          && isValidId(scoreId)
+          && isValidId(instrumentId)
+          && isValidInstrument(incoming(), userId, scoreId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().scoreId == existing().scoreId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'color', 'clef', 'order', 'updatedAt'
+          ])
+          && scoreBelongsToUser(userId, scoreId);
+
+        allow delete: if isVerifiedOwnerPath(userId)
+          && isValidId(userId)
+          && isValidId(scoreId)
+          && isValidId(instrumentId)
+          && existing().ownerId == request.auth.uid
+          && scoreBelongsToUser(userId, scoreId);
+      }
+
+      // /users/{userId}/scores/{scoreId}/pages/{pageId}
+      match /pages/{pageId} {
+        allow get: if isValidId(userId) && isValidId(scoreId) && isValidId(pageId)
+          && isOwnerPath(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isValidId(userId) && isValidId(scoreId)
+          && isOwnerPath(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwnerPath(userId)
+          && isValidId(userId)
+          && isValidId(scoreId)
+          && isValidId(pageId)
+          && isValidPageAnnotation(incoming(), userId, scoreId)
+          && incoming().updatedAt == request.time
+          && scoreBelongsToUser(userId, scoreId);
+
+        allow update: if isVerifiedOwnerPath(userId)
+          && isValidId(userId)
+          && isValidId(scoreId)
+          && isValidId(pageId)
+          && isValidPageAnnotation(incoming(), userId, scoreId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().scoreId == existing().scoreId
+          && incoming().pageIndex == existing().pageIndex
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'aspectRatio', 'staves', 'updatedAt'
+          ])
+          && scoreBelongsToUser(userId, scoreId);
+
+        allow delete: if isVerifiedOwnerPath(userId)
+          && isValidId(userId)
+          && isValidId(scoreId)
+          && isValidId(pageId)
+          && existing().ownerId == request.auth.uid
+          && scoreBelongsToUser(userId, scoreId);
+      }
+    }
+  }
+}

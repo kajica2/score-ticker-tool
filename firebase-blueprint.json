@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "Score": {
+      "title": "Score",
+      "description": "Metadata and playback configuration for an uploaded PDF music score owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "composer": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "pdfFingerprint": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "defaultBpm": {
+          "type": "number"
+        },
+        "timeSignatureNumerator": {
+          "type": "number"
+        },
+        "timeSignatureDenominator": {
+          "type": "number"
+        },
+        "countInBars": {
+          "type": "number"
+        },
+        "metronomeEnabled": {
+          "type": "boolean"
+        },
+        "metronomeVolume": {
+          "type": "number"
+        },
+        "trimContinuationMargin": {
+          "type": "boolean"
+        },
+        "scrollMode": {
+          "type": "string",
+          "enum": ["measure", "constant"]
+        },
+        "lastInstrumentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "totalStavesDetected": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "fileName",
+        "pageCount",
+        "defaultBpm",
+        "timeSignatureNumerator",
+        "timeSignatureDenominator",
+        "countInBars",
+        "metronomeEnabled",
+        "metronomeVolume",
+        "trimContinuationMargin",
+        "scrollMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Instrument": {
+      "title": "Instrument",
+      "description": "An individual instrument or vocal part extracted from a score.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scoreId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "clef": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "order": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "scoreId",
+        "name",
+        "color",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PageAnnotation": {
+      "title": "PageAnnotation",
+      "description": "Detected and user-edited individual staff crops and barline positions for a single PDF page.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scoreId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageIndex": {
+          "type": "number"
+        },
+        "aspectRatio": {
+          "type": "number"
+        },
+        "staves": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "scoreId",
+        "pageIndex",
+        "aspectRatio",
+        "staves",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/Score" },
+      "description": "User-owned music score library metadata and playback preferences."
+    },
+    "/users/{userId}/scores/{scoreId}/instruments/{instrumentId}": {
+      "schema": { "$ref": "#/entities/Instrument" },
+      "description": "Individual instrument or vocal parts defined for a score."
+    },
+    "/users/{userId}/scores/{scoreId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/PageAnnotation" },
+      "description": "Per-page staff crop rectangles and barline markers for non-destructive PDF slicing."
+    }
+  }
+}

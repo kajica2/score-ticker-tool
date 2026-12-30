@@ -1,0 +1,6 @@
+{
+  "name": "StaveRoll",
+  "description": "Split multi-instrument PDF scores into individual staves and play along to a smooth, beat-synced scrolling practice ribbon with metronome and count-in.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
